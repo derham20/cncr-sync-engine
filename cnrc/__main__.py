@@ -4,7 +4,7 @@ from itertools import islice
 from pathlib import Path
 
 from cnrc import db, pipeline
-from cnrc.sources import csv_export
+from cnrc.sources import csv_export, sidjilcom
 
 
 def main() -> None:
@@ -18,6 +18,11 @@ def main() -> None:
     imp.add_argument("--batch-size", type=int, default=500)
     imp.add_argument("--limit", type=int, default=25, help="max rows to read from the file (default 25)")
     imp.add_argument("--restart", action="store_true", help="ignore the checkpoint and start from the first row")
+    web = sub.add_parser("scrape", help="fetch companies from the SIDJILCOM directory with your CNRC account")
+    web.add_argument("--date", required=True, help="registration day to search, YYYY-MM-DD")
+    web.add_argument("--limit", type=int, default=25, help="max companies to fetch (default 25)")
+    web.add_argument("--delay", type=float, default=3.0, help="seconds between requests (default 3)")
+    web.add_argument("--restart", action="store_true", help="ignore the checkpoint and start from the first result")
     args = parser.parse_args()
 
     engine = db.get_engine()
@@ -26,15 +31,19 @@ def main() -> None:
         logging.info("Schema ready")
         return
 
-    checkpoint = pipeline.Checkpoint(args.file.with_name(f".cnrc_checkpoint.{args.file.name}"))
+    if args.command == "scrape":
+        client = sidjilcom.Client(args.delay)
+        client.login()
+        records = islice(client.search(args.date), args.limit)
+        checkpoint = pipeline.Checkpoint(Path(f"data/.cnrc_checkpoint.scrape-{args.date}"))
+        batch_size = 500
+    else:
+        records = islice(csv_export.read(args.file, args.source_url), args.limit)
+        checkpoint = pipeline.Checkpoint(args.file.with_name(f".cnrc_checkpoint.{args.file.name}"))
+        batch_size = args.batch_size
     if args.restart:
         checkpoint.clear()
-    saved, failed = pipeline.run(
-        islice(csv_export.read(args.file, args.source_url), args.limit),
-        lambda batch: db.save_companies(engine, batch),
-        checkpoint,
-        args.batch_size,
-    )
+    saved, failed = pipeline.run(records, lambda batch: db.save_companies(engine, batch), checkpoint, batch_size)
     logging.info("Done: %d saved, %d failed", saved, failed)
 
 

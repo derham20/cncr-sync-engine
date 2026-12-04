@@ -65,3 +65,15 @@ def test_csv_read(tmp_path):
     assert c["registration_date"] == date(2019, 12, 31)
     assert c["activities"] == ["Import", "Export"]
     assert c["source_url"] == "https://sidjilcom.cnrc.dz/"
+
+
+def test_sidjilcom_parse_results():
+    from bs4 import BeautifulSoup
+    from cnrc.sources import sidjilcom
+
+    html = """<table><tbody class="table-data">
+      <tr><td> 16B0000001 </td><td> SARL TEST </td><td> CHERAGA/ALGER </td><td><span> Actif/Conforme </span></td><td>Détail</td></tr>
+    </tbody></table>"""
+    [c] = sidjilcom.parse_results(BeautifulSoup(html, "html.parser"), "https://sidjilcom.cnrc.dz/p1")
+    assert c == {"rc_number": "16B0000001", "company_name": "SARL TEST", "wilaya": "ALGER",
+                 "company_status": "Actif/Conforme", "source_url": "https://sidjilcom.cnrc.dz/p1"}

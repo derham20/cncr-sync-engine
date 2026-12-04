@@ -22,6 +22,17 @@ uv run python -m cnrc import-csv export.csv --source-url https://sidjilcom.cnrc.
 - Rows are saved in batches (`--batch-size`, default 500). If a batch fails, its rows are retried one at a time.
 - If the job stops partway, run the same command again to resume from the last completed batch. Use `--restart` to start over.
 
+## Fetch from SIDJILCOM (your CNRC account)
+
+```bash
+uv run python -m cnrc scrape --date 2026-11-30        # or: docker compose run --rm cnrc scrape --date 2026-11-30
+```
+
+- Logs in with `CNRC_USER_NAME` / `CNRC_USER_PASSWORD`, searches active companies ("Personnes Morales") by registration day, and follows the result pages.
+- Stops at `--limit` companies (default 25) and waits `--delay` seconds between requests (default 3).
+- Saves only what the result list shows: RC number, name, wilaya, status and the page URL. NIF, NIS, address and activities are on detail pages that need a paid subscription, so they stay empty.
+- Stops if the site shows a CAPTCHA, or says the search matched too many results (pick another day).
+
 ## Docker
 
 Two services: `db` (Postgres 16, on host port 5433) and `cnrc` (the importer). The `cnrc` service reads `.env` but always connects to `db`.
