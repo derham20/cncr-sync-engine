@@ -6,6 +6,8 @@ from pathlib import Path
 from cnrc import db, pipeline
 from cnrc.sources import csv_export, sidjilcom
 
+RESULTS = Path("results/companies.csv")
+
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -18,6 +20,8 @@ def main() -> None:
     imp.add_argument("--batch-size", type=int, default=500)
     imp.add_argument("--limit", type=int, default=25, help="max rows to read from the file (default 25)")
     imp.add_argument("--restart", action="store_true", help="ignore the checkpoint and start from the first row")
+    exp = sub.add_parser("export", help="write all companies to a CSV file")
+    exp.add_argument("--out", type=Path, default=RESULTS)
     web = sub.add_parser("scrape", help="fetch companies from the SIDJILCOM directory with your CNRC account")
     web.add_argument("--date", required=True, help="registration day to search, YYYY-MM-DD")
     web.add_argument("--limit", type=int, default=25, help="max companies to fetch (default 25)")
@@ -29,6 +33,9 @@ def main() -> None:
     if args.command == "init-db":
         db.init_schema(engine)
         logging.info("Schema ready")
+        return
+    if args.command == "export":
+        logging.info("Exported %d companies to %s", db.export_csv(engine, args.out), args.out)
         return
 
     if args.command == "scrape":
@@ -45,6 +52,7 @@ def main() -> None:
         checkpoint.clear()
     saved, failed = pipeline.run(records, lambda batch: db.save_companies(engine, batch), checkpoint, batch_size)
     logging.info("Done: %d saved, %d failed", saved, failed)
+    logging.info("Exported %d companies to %s", db.export_csv(engine, RESULTS), RESULTS)
 
 
 if __name__ == "__main__":

@@ -16,12 +16,14 @@ services:
 
   cnrc:
     build: .
+    user: "${UID:-1000}:${GID:-1000}"  # files in data/ and results/ belong to you, not root
     env_file: .env
     environment:
       # Overrides .env so the container talks to the db service.
       DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/derham
     volumes:
       - ./data:/app/data  # put CSV exports here; resume checkpoints are written next to them
+      - ./results:/app/results  # results/companies.csv is written here after every run
     depends_on:
       db:
         condition: service_healthy

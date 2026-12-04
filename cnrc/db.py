@@ -58,3 +58,24 @@ def save_companies(engine: Engine, companies: list[dict]) -> None:
     ]
     with engine.begin() as conn:
         conn.execute(UPSERT, rows)
+
+
+EXPORT_COLUMNS = (
+    "company_name", "rc_number", "legal_form", "nif", "nis", "wilaya", "address",
+    "activities", "registration_date", "company_status", "source", "source_url", "scraped_at",
+)
+
+
+def export_csv(engine: Engine, path: Path) -> int:
+    """Write every company to a CSV (UTF-8 with BOM so Excel shows Arabic/French accents). Returns the row count."""
+    import csv
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with engine.connect() as conn:
+        rows = conn.execute(text(f"SELECT {', '.join(EXPORT_COLUMNS)} FROM companies ORDER BY rc_number")).all()
+    with path.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(EXPORT_COLUMNS)
+        for r in rows:
+            w.writerow(["; ".join(v) if isinstance(v, list) else v for v in r])
+    return len(rows)
