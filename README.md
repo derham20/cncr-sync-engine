@@ -63,8 +63,39 @@ INFO Wrote 100 companies to results/companies.csv
 
 ### 3.2 What the script does, step by step
 
+```mermaid
+flowchart LR
+    ENV[".env<br/>CNRC account"] --> L["1. Login"]
+    L --> S["2. Search<br/>one registration day"]
+    S --> P["3. Read result page<br/>10 companies"]
+    P --> C["4. Clean<br/>skip invalid, merge duplicates"]
+    C --> Q{"limit reached<br/>or last page?"}
+    Q -- no --> N["follow 'Suivant'<br/>wait --delay"] --> P
+    Q -- yes --> O[("5. results/companies.csv")]
 ```
- .env (account) ──▶ 1. Login ──▶ 2. Search ──▶ 3. Read pages ──▶ 4. Clean ──▶ 5. Save CSV
+
+What happens between the script and the site:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as You
+    participant S as cnrc script
+    participant W as sidjilcom.cnrc.dz
+    U->>S: scrape --date 2026-11-30 --limit 100
+    S->>W: GET login page
+    S->>W: POST username + password (from .env)
+    W-->>S: session cookie (logged in)
+    S->>W: GET company search form
+    S->>W: POST search (day, active companies)
+    W-->>S: results page 1 (10 companies)
+    loop until --limit or last page
+        Note over S: wait --delay seconds
+        S->>W: GET next page ("Suivant")
+        W-->>S: 10 more companies
+    end
+    S->>S: clean + deduplicate by RC number
+    S-->>U: results/companies.csv
 ```
 
 1. **Login:** opens the SIDJILCOM login page and submits the username and password from `.env`, exactly like the browser form.
@@ -105,6 +136,15 @@ uv run python -m cnrc init-db             # creates the `companies` table if mis
 uv run python -m cnrc scrape --date 2026-11-30 --limit 100
 ```
 
+```mermaid
+flowchart LR
+    W["SIDJILCOM"] --> S["cnrc scrape"]
+    S --> D{"DATABASE_URL<br/>set?"}
+    D -- "no: proof of concept" --> CSV[("results/companies.csv")]
+    D -- yes --> PG[("Derham PostgreSQL<br/>companies table")]
+    PG -- export --> CSV
+```
+
 With a database:
 - Each company is inserted, or updated if its RC number already exists, so there are no duplicates.
 - Rows are saved in batches. If one row fails, the others are still saved and the failure is logged.
@@ -114,6 +154,20 @@ With a database:
 Other commands: `export` (database to CSV) and `import-csv FILE` (load a CSV file).
 
 ## 6. Code layout
+
+```mermaid
+flowchart TB
+    CLI["__main__.py<br/>command line"] --> SRC
+    subgraph SRC["sources/ (where data comes from)"]
+        WEB["sidjilcom.py<br/>website"]
+        FILE["csv_export.py<br/>CSV file"]
+    end
+    SRC -- "(position, company)" --> PIPE["pipeline.py<br/>validate, batch, resume"]
+    PIPE --> MOD["models.py<br/>RC normalization"]
+    PIPE --> DB["db.py"]
+    DB --> PG[("PostgreSQL")]
+    DB --> CSV[("results/companies.csv")]
+```
 
 ```
 cnrc/
