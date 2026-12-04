@@ -22,6 +22,17 @@ uv run python -m cnrc import-csv export.csv --source-url https://sidjilcom.cnrc.
 - Rows are saved in batches (`--batch-size`, default 500). If a batch fails, its rows are retried one at a time.
 - If the job stops partway, run the same command again to resume from the last completed batch. Use `--restart` to start over.
 
+## Docker
+
+Two services: `db` (Postgres 16, on host port 5433) and `cnrc` (the importer). The `cnrc` service reads `.env` but always connects to `db`.
+
+```bash
+mkdir -p data && cp export.csv data/
+docker compose run --rm cnrc init-db
+docker compose run --rm cnrc import-csv data/export.csv --source-url https://sidjilcom.cnrc.dz/
+docker compose exec db psql -U postgres -d derham -c "select count(*) from companies"
+```
+
 ## Layout
 
 ```

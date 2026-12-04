@@ -26,7 +26,7 @@ def main() -> None:
         logging.info("Schema ready")
         return
 
-    checkpoint = pipeline.Checkpoint(Path(f".cnrc_checkpoint.{args.file.name}"))
+    checkpoint = pipeline.Checkpoint(args.file.with_name(f".cnrc_checkpoint.{args.file.name}"))
     if args.restart:
         checkpoint.clear()
     saved, failed = pipeline.run(
