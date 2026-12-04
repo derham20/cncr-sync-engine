@@ -1,5 +1,7 @@
 import argparse
 import logging
+import os
+from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 
@@ -29,7 +31,8 @@ def main() -> None:
     web.add_argument("--restart", action="store_true", help="ignore the checkpoint and start from the first result")
     args = parser.parse_args()
 
-    engine = db.get_engine()
+    # No DATABASE_URL: proof-of-concept mode, `scrape` writes straight to results/companies.csv.
+    engine = db.get_engine() if os.getenv("DATABASE_URL") or args.command != "scrape" else None
     if args.command == "init-db":
         db.init_schema(engine)
         logging.info("Schema ready")
@@ -48,11 +51,18 @@ def main() -> None:
         records = islice(csv_export.read(args.file, args.source_url), args.limit)
         checkpoint = pipeline.Checkpoint(args.file.with_name(f".cnrc_checkpoint.{args.file.name}"))
         batch_size = args.batch_size
-    if args.restart:
+    if args.restart or engine is None:  # without a database, earlier results aren't kept, so never resume
         checkpoint.clear()
-    saved, failed = pipeline.run(records, lambda batch: db.save_companies(engine, batch), checkpoint, batch_size)
+    found: list[dict] = []
+    save = found.extend if engine is None else (lambda batch: db.save_companies(engine, batch))
+    saved, failed = pipeline.run(records, save, checkpoint, batch_size)
     logging.info("Done: %d saved, %d failed", saved, failed)
-    logging.info("Exported %d companies to %s", db.export_csv(engine, RESULTS), RESULTS)
+    if engine is None:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        count = db.write_csv([{**c, "scraped_at": now} for c in found], RESULTS)
+    else:
+        count = db.export_csv(engine, RESULTS)
+    logging.info("Wrote %d companies to %s", count, RESULTS)
 
 
 if __name__ == "__main__":

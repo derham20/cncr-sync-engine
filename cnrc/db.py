@@ -67,15 +67,21 @@ EXPORT_COLUMNS = (
 
 
 def export_csv(engine: Engine, path: Path) -> int:
-    """Write every company to a CSV (UTF-8 with BOM so Excel shows Arabic/French accents). Returns the row count."""
+    """Write every company in the database to a CSV. Returns the row count."""
+    with engine.connect() as conn:
+        rows = conn.execute(text(f"SELECT {', '.join(EXPORT_COLUMNS)} FROM companies ORDER BY rc_number")).mappings().all()
+    return write_csv([dict(r) for r in rows], path)
+
+
+def write_csv(companies: list[dict], path: Path) -> int:
+    """UTF-8 with BOM so Excel shows French accents and Arabic correctly. Returns the row count."""
     import csv
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    with engine.connect() as conn:
-        rows = conn.execute(text(f"SELECT {', '.join(EXPORT_COLUMNS)} FROM companies ORDER BY rc_number")).all()
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(EXPORT_COLUMNS)
-        for r in rows:
-            w.writerow(["; ".join(v) if isinstance(v, list) else v for v in r])
-    return len(rows)
+        for c in sorted(companies, key=lambda c: c.get("rc_number") or ""):
+            row = {"source": "CNRC", **c}
+            w.writerow(["; ".join(v) if isinstance(v, list) else v for v in (row.get(k) for k in EXPORT_COLUMNS)])
+    return len(companies)

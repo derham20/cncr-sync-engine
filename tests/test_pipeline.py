@@ -77,3 +77,15 @@ def test_sidjilcom_parse_results():
     [c] = sidjilcom.parse_results(BeautifulSoup(html, "html.parser"), "https://sidjilcom.cnrc.dz/p1")
     assert c == {"rc_number": "16B0000001", "company_name": "SARL TEST", "wilaya": "ALGER",
                  "company_status": "Actif/Conforme", "source_url": "https://sidjilcom.cnrc.dz/p1"}
+
+
+def test_write_csv(tmp_path):
+    import csv
+    from cnrc import db
+
+    out = tmp_path / "r" / "companies.csv"
+    n = db.write_csv([{"company_name": "B", "rc_number": "2"}, {"company_name": "A", "rc_number": "1", "activities": ["x", "y"]}], out)
+    rows = list(csv.DictReader(out.open(encoding="utf-8-sig")))
+    assert n == 2
+    assert [r["rc_number"] for r in rows] == ["1", "2"]
+    assert rows[0]["activities"] == "x; y" and rows[0]["source"] == "CNRC"

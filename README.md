@@ -1,90 +1,88 @@
-# cncr-sync-engine
+# cncr-sync-engine: proof of concept
 
-Fetches Algerian company records from CNRC/SIDJILCOM, saves them to Derham's PostgreSQL, and writes them to `results/companies.csv`. Companies are matched on their RC number, so running it again updates existing rows instead of adding duplicates.
+This proves that Algerian company records can be fetched automatically from **CNRC / SIDJILCOM** (https://sidjilcom.cnrc.dz) with a CNRC account, and saved as a clean CSV, ready to load into Derham's PostgreSQL.
 
-## Quick start (Docker)
+**Result:** [`results/companies.csv`](results/companies.csv) holds **100 real companies**: active "Personnes Morales" registered on 2026-11-30, fetched in about one minute.
+
+## Run it
+
+You need Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-cp .env.example .env                     # set CNRC_USER_NAME and CNRC_USER_PASSWORD
-docker compose up -d --wait db           # start Postgres
-docker compose run --rm cnrc init-db     # create the companies table
-docker compose run --rm cnrc scrape --date 2026-11-30 --limit 100
+uv sync                                   # creates .venv and installs dependencies
+cp .env.example .env                      # then set CNRC_USER_NAME and CNRC_USER_PASSWORD
+uv run python -m cnrc scrape --date 2026-11-30 --limit 100
 ```
 
-Open `results/companies.csv` to see what was fetched.
+Expected output:
 
-## Results: `results/companies.csv`
+```
+INFO Logged in to SIDJILCOM
+INFO Processed up to record 100 (saved 100, failed 0)
+INFO Done: 100 saved, 0 failed
+INFO Wrote 100 companies to results/companies.csv
+```
 
-After every `scrape` or `import-csv` run, every company in the database is written to `results/companies.csv`, one row per company, sorted by RC number. You can also write it yourself at any time with `docker compose run --rm cnrc export` (`--out other.csv` for another path).
+Then open `results/companies.csv` in Excel, LibreOffice or any editor.
 
-The file is UTF-8 with a BOM, so Excel and LibreOffice show accents and Arabic correctly.
+## How it works
 
-| Column | Meaning | Filled by the scraper? |
+1. **Login:** signs in to SIDJILCOM with the account in `.env`, the same way the login form does. The site shows no CAPTCHA.
+2. **Search:** opens "Répertoire des commerçants" → "Personnes Morales" and searches active companies for one registration day (`--date`).
+3. **Pages:** reads the result table, 10 companies per page, and follows the "Suivant" (next) link.
+4. **Stop:** stops at `--limit` companies (default 25), so it never requests more pages than needed.
+5. **Clean:** skips rows with no name or RC number, and merges duplicate RC numbers (`16b 000 1` and `16B0001` are the same company).
+6. **Save:** writes `results/companies.csv`, sorted by RC number.
+
+It's polite to the site: it waits `--delay` seconds before every request (default 3). 100 companies take about 12 requests, roughly one minute.
+
+## What's in the CSV
+
+| Column | Example | Filled? |
 |---|---|---|
-| `company_name` | Raison sociale / nom commercial | yes |
-| `rc_number` | Registre du commerce number, e.g. `16B0116732` | yes |
-| `wilaya` | Wilaya of registration | yes |
-| `company_status` | e.g. `Actif/Conforme` | yes |
-| `source` | Always `CNRC` | yes |
-| `source_url` | The SIDJILCOM results page the company was read from | yes |
-| `scraped_at` | When the row was last saved (UTC) | yes |
-| `legal_form`, `nif`, `nis`, `address`, `activities`, `registration_date` | Only on SIDJILCOM's paid detail pages | no, empty (only a CSV import can fill them) |
+| `company_name` | `SARL TRAMZ OUEST` | yes |
+| `rc_number` | `16B0116732` | yes |
+| `wilaya` | `ORAN` | yes |
+| `company_status` | `Actif/Conforme` | yes |
+| `source` | `CNRC` | yes |
+| `source_url` | the SIDJILCOM results page the company was read from | yes |
+| `scraped_at` | `2026-12-04T23:25:02+00:00` (UTC) | yes |
+| `legal_form`, `nif`, `nis`, `address`, `activities`, `registration_date` | | no, empty |
 
-The current file has 100 active companies registered on 2026-11-30, fetched in 10 result pages.
+The empty columns exist only on SIDJILCOM's "Détail" pages, which need a paid subscription. The scraper doesn't try to get around that and never makes up a value. Subscribing would be the way to fill them.
 
-## Fetch from SIDJILCOM (your CNRC account)
+## Limits of this proof of concept
 
-```bash
-docker compose run --rm cnrc scrape --date 2026-11-30 --limit 100
-```
+- **Data:** one search day per run. For more companies, run other `--date` values.
+- **Too many results:** the site refuses searches with too many results ("Résultat Trop Grand"). The scraper stops and asks for a narrower search; one day works.
+- **Fragile:** it depends on SIDJILCOM's current page layout. A site redesign would need a parser update in `cnrc/sources/sidjilcom.py`.
+- **CAPTCHA:** if the site starts showing one, the scraper stops instead of trying to solve it.
 
-How it works:
-1. Logs in with `CNRC_USER_NAME` / `CNRC_USER_PASSWORD` from `.env`.
-2. Opens the company search ("Répertoire des commerçants" → "Personnes Morales") and searches active companies for one registration day (`--date`).
-3. Reads the results 10 per page and follows the "Suivant" link to the next page.
-4. Stops at `--limit` companies (default 25). It waits `--delay` seconds before every request (default 3), so 100 companies take about a minute.
-5. Saves to Postgres, then writes `results/companies.csv`.
+## Next step: save into Derham's PostgreSQL
 
-Limits:
-- Only what the result list shows is saved. The "Détail" pages ask for a paid subscription, and the scraper doesn't try to get around that.
-- It stops if the site shows a CAPTCHA, or says the search matched too many results. In that case, pick another day.
-- `--limit` applies per run. Running another `--date` adds more companies.
-- If a run stops partway, run the same command again to resume. Use `--restart` to start over.
-
-## Import a CNRC CSV export
-
-Column headers must match the field names: `company_name, rc_number, legal_form, nif, nis, wilaya, address, activities, registration_date, company_status, source_url`. Separate activities with `;`. Dates can be `YYYY-MM-DD` or `DD/MM/YYYY`.
+The database part is already written. Set `DATABASE_URL` in `.env`, then:
 
 ```bash
-mkdir -p data && cp export.csv data/
-docker compose run --rm cnrc import-csv data/export.csv --source-url https://sidjilcom.cnrc.dz/
+uv run python -m cnrc init-db             # creates the `companies` table if missing
+uv run python -m cnrc scrape --date 2026-11-30 --limit 100
 ```
 
-- Rows missing a name, RC number or source URL are logged and skipped.
-- Reads at most `--limit` rows (default 25), saved in batches of `--batch-size` (default 500). If a batch fails, its rows are retried one at a time.
+With a database, companies are inserted or updated by RC number (no duplicates), saved in batches, and an interrupted run resumes where it stopped. `results/companies.csv` is then exported from the database.
 
-## Docker services
+Other commands:
+- `export`: write the database to a CSV.
+- `import-csv FILE`: load a CNRC CSV export.
 
-- `db`: Postgres 16 on host port 5433 (`docker compose exec db psql -U postgres -d derham`).
-- `cnrc`: the scraper/importer. It reads `.env` but always connects to `db`, and runs as your user so the files it writes in `data/` and `results/` belong to you.
-
-Without Docker: `uv sync`, set `DATABASE_URL` in `.env`, and replace `docker compose run --rm cnrc` with `uv run python -m cnrc`.
-
-## Layout
+## Code layout
 
 ```
 cnrc/
-  models.py              fields, RC number normalization, validation
-  db.py                  engine, schema, batch upsert, CSV export
-  pipeline.py            batching, failure isolation, checkpoint/resume
-  sources/sidjilcom.py   SIDJILCOM login, search and result pages
-  sources/csv_export.py  CSV export reader
+  sources/sidjilcom.py   login, search, result pages, parsing
+  sources/csv_export.py  reads a CNRC CSV export
+  pipeline.py            validation, batches, resume
+  models.py              fields, RC number normalization
+  db.py                  PostgreSQL upsert and CSV writing
   __main__.py            command line
-results/companies.csv    latest export of all companies
-```
-
-## Tests
-
-```bash
-uv run pytest
+results/companies.csv    output of the proof of concept
+tests/                   uv run pytest
 ```

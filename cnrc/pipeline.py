@@ -20,6 +20,7 @@ class Checkpoint:
         return int(self.path.read_text()) if self.path.exists() else 0
 
     def save(self, position: int) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(str(position))
 
     def clear(self) -> None:
