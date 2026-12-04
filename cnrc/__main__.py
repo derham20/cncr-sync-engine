@@ -1,5 +1,6 @@
 import argparse
 import logging
+from itertools import islice
 from pathlib import Path
 
 from cnrc import db, pipeline
@@ -15,6 +16,7 @@ def main() -> None:
     imp.add_argument("file", type=Path)
     imp.add_argument("--source-url", help="URL the export came from, used when a row has none")
     imp.add_argument("--batch-size", type=int, default=500)
+    imp.add_argument("--limit", type=int, default=25, help="max rows to read from the file (default 25)")
     imp.add_argument("--restart", action="store_true", help="ignore the checkpoint and start from the first row")
     args = parser.parse_args()
 
@@ -28,7 +30,7 @@ def main() -> None:
     if args.restart:
         checkpoint.clear()
     saved, failed = pipeline.run(
-        csv_export.read(args.file, args.source_url),
+        islice(csv_export.read(args.file, args.source_url), args.limit),
         lambda batch: db.save_companies(engine, batch),
         checkpoint,
         args.batch_size,
