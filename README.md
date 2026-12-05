@@ -1,6 +1,10 @@
 # cncr-sync-engine: proof of concept
 
-**In short:** a Python script logs in to the official Algerian trade register (CNRC / SIDJILCOM) with a CNRC account, collects company records, and saves them to a CSV file. This run collected **100 real companies** into [`results/companies.csv`](results/companies.csv) in about one minute.
+**In short:** a Python script logs in to the official Algerian trade register (CNRC / SIDJILCOM) with a CNRC account, collects company records, and saves them to a CSV file. A test run collected **100 real companies** in about one minute:
+
+![Result of the proof of concept: companies.csv with 101 lines (header + 100 companies); company rows hidden](docs/proof.png)
+
+*The result file from a real run: 101 lines (header + 100 companies). Company rows are hidden here.*
 
 ---
 
@@ -19,7 +23,7 @@ For each company we get:
 | Source page | the SIDJILCOM page the company was read from |
 | Date collected | `2026-12-04T23:25:02+00:00` |
 
-The result is one CSV file, `results/companies.csv`, with one company per row. It opens in Excel or LibreOffice.
+The result is one CSV file, `results/companies.csv`, with one company per row. It opens in Excel or LibreOffice. The file is created on your machine when you run the script and is not committed to git (`results/` is gitignored); the screenshot above shows the file from a real run.
 
 ## 2. Why
 
@@ -177,6 +181,7 @@ cnrc/
   models.py              fields, RC number normalization
   db.py                  PostgreSQL upsert and CSV writing
   __main__.py            command line
-results/companies.csv    output of the proof of concept
+docs/proof.png           screenshot of the proof-of-concept result
+results/companies.csv    created when you run it (gitignored)
 tests/                   run with: uv run pytest
 ```

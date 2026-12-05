@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 .cnrc_checkpoint*
 data/
+results/
